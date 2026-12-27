@@ -1,0 +1,5 @@
+[Unit]
+Description=AetherGATE Dual-Stack Gateway & Telemetry Stack
+Documentation=https://github.com/ClusterClassifier
+After=network-online.target
+Wants=aethergate-nftables.service aethergate-adguard.service aethergate-redis.service aethergate-ntopng.service

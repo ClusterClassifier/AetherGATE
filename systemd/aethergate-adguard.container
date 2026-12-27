@@ -1,0 +1,16 @@
+[Unit]
+Description=AetherGATE AdGuard Home Encrypted DNS Sinkhole
+PartOf=aethergate.target
+After=aethergate-nftables.service network-online.target
+
+[Container]
+ContainerName=aethergate-adguard
+Image=docker.io/adguard/adguardhome:latest
+Pull=never
+Network=host
+Volume=/opt/aethergate/adguard/conf:/opt/adguardhome/conf:Z
+Volume=/opt/aethergate/adguard/work:/opt/adguardhome/work:Z
+
+[Service]
+Restart=on-failure
+RestartSec=5

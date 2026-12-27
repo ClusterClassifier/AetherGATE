@@ -1,0 +1,19 @@
+[Unit]
+Description=AetherGATE ntopng Live Traffic Telemetry
+PartOf=aethergate.target
+Requires=aethergate-redis.service
+After=aethergate-redis.service aethergate-nftables.service
+
+[Container]
+ContainerName=aethergate-ntopng
+Image=docker.io/ntop/ntopng:latest
+Pull=never
+Network=host
+AddCapability=NET_RAW
+PodmanArgs=--security-opt label=disable
+Volume=/run/aethergate-redis:/run/redis
+Exec=-i any -w 51942 -r /run/redis/redis.sock --local-networks "10.20.30.0/24"
+
+[Service]
+Restart=on-failure
+RestartSec=5

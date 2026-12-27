@@ -1,0 +1,98 @@
+#!/usr/sbin/nft -f
+# AetherGATE Dual-Stack Gateway Ruleset
+# Reload-safe: declare table if absent, flush/delete, then define atomically.
+
+# Adjust LAN_IF to match your wireless AP interface (e.g., wlan0).
+define LAN_IF = "wlan0"
+define LAN_SUBNET = 10.20.30.0/24
+define GATEWAY_IP = 10.20.30.1
+define ADGUARD_DNS_PORT = 54912
+define PODMAN_SUBNET = 10.88.0.0/16
+define TAILSCALE_V4 = 100.64.0.0/10
+define TAILSCALE_V6 = fd7a:115c:a1e0::/48
+
+table inet aethergate_gateway
+delete table inet aethergate_gateway
+
+table inet aethergate_gateway {
+
+    # Atomic WAN air-gap kill-switch: addresses in this set are blocked from forwarding
+    set wan_killswitch {
+        type ipv4_addr
+        flags interval
+    }
+
+    # Optional Layer-2 MAC allowlist (uncomment enforcement rules below to activate)
+    set allowed_macs {
+        type ether_addr
+    }
+
+    # [1] PREROUTING: Transparently intercept IPv4 & IPv6 DNS (port 53) into AdGuard Home
+    chain prerouting {
+        type nat hook prerouting priority dstnat; policy accept;
+        iifname $LAN_IF ip saddr $LAN_SUBNET udp dport 53 dnat to $GATEWAY_IP:$ADGUARD_DNS_PORT
+        iifname $LAN_IF ip saddr $LAN_SUBNET tcp dport 53 dnat to $GATEWAY_IP:$ADGUARD_DNS_PORT
+        iifname $LAN_IF meta nfproto ipv6 udp dport 53 redirect to :$ADGUARD_DNS_PORT
+        iifname $LAN_IF meta nfproto ipv6 tcp dport 53 redirect to :$ADGUARD_DNS_PORT
+        iifname "tailscale0" meta nfproto ipv4 udp dport 53 dnat ip to $GATEWAY_IP:$ADGUARD_DNS_PORT
+        iifname "tailscale0" meta nfproto ipv4 tcp dport 53 dnat ip to $GATEWAY_IP:$ADGUARD_DNS_PORT
+    }
+
+    # [2] POSTROUTING: Dual-stack NAT/masquerade toward upstream WAN and Tailscale mesh
+    chain postrouting {
+        type nat hook postrouting priority srcnat; policy accept;
+        ip saddr $LAN_SUBNET oifname != $LAN_IF masquerade
+        ip saddr $LAN_SUBNET oifname "tailscale0" masquerade
+        ip saddr $PODMAN_SUBNET oifname != "podman*" masquerade
+        iifname $LAN_IF meta nfproto ipv6 oifname != $LAN_IF masquerade
+    }
+
+    # [3] INPUT: Permit LAN clients and upstream WAN management/return traffic to host services
+    chain input {
+        type filter hook input priority filter - 5; policy accept;
+        # Optional L2 MAC enforcement:
+        # iifname $LAN_IF ether saddr != @allowed_macs drop
+        iifname $LAN_IF ip saddr $LAN_SUBNET accept
+        iifname $LAN_IF meta nfproto ipv6 accept
+        iifname { "eth*", "enp*", "usb*", "rndis*" } accept
+    }
+
+    # [4] FORWARD: Default-deny egress allowlist, air-gap kill-switch, and WAN MSS clamping
+    chain forward {
+        type filter hook forward priority filter - 5; policy drop;
+
+        # Optional L2 MAC enforcement:
+        # iifname $LAN_IF ether saddr != @allowed_macs drop
+
+        # Offline Air-Gap Kill-Switch
+        ip saddr @wan_killswitch reject with icmpx type admin-prohibited
+
+        # Variable-MTU / Mobile WAN TCP MSS Clamping (prevents PMTUD blackholes)
+        tcp flags syn tcp option maxseg size set 1360
+
+        # Stateful Return Traffic
+        ct state established,related accept
+
+        # Local containers (AdGuard Home, ntopng) outbound access
+        iifname "podman*" accept
+
+        # ICMPv4 & ICMPv6 Neighbor Discovery / Connectivity Checks
+        iifname $LAN_IF ip saddr $LAN_SUBNET ip protocol icmp accept
+        iifname $LAN_IF ip6 nexthdr icmpv6 accept
+
+        # Direct Tailscale Mesh Forwarding (IPv4 CGNAT & IPv6 ULA)
+        iifname $LAN_IF oifname "tailscale0" ip daddr $TAILSCALE_V4 accept
+        iifname $LAN_IF oifname "tailscale0" ip6 daddr $TAILSCALE_V6 accept
+
+        # IPv4 Egress Allowlist (SSH, HTTP/S, Mail TLS, DoT, Push, NTP, QUIC, STUN, WireGuard)
+        iifname $LAN_IF ip saddr $LAN_SUBNET tcp dport { 22, 80, 443, 465, 587, 853, 993, 5223, 5228 } accept
+        iifname $LAN_IF ip saddr $LAN_SUBNET udp dport { 123, 443, 3478, 41641, 51820 } accept
+
+        # IPv6 Egress Allowlist
+        iifname $LAN_IF meta nfproto ipv6 tcp dport { 22, 80, 443, 465, 587, 853, 993, 5223, 5228 } accept
+        iifname $LAN_IF meta nfproto ipv6 udp dport { 123, 443, 3478, 41641, 51820 } accept
+
+        # Audit Log & Drop
+        log prefix "[AETHERGATE-DROP] " drop
+    }
+}

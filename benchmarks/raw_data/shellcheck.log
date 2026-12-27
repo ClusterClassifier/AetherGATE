@@ -1,0 +1,79 @@
+=== SHELLCHECK RESULTS ===
+--- /opt/aethergate/setup.sh ---
+--- /opt/aethergate/start-network.sh ---
+
+In /opt/aethergate/start-network.sh line 10:
+      net.ipv4.conf.all.route_localnet net.ipv4.conf.${IFACE}.route_localnet
+                                                     ^------^ SC2206 (warning): Quote to prevent word splitting/globbing, or split robustly with mapfile or read -a.
+
+
+In /opt/aethergate/start-network.sh line 42:
+        && ok "tether has a default route" \
+        ^-- SC2015 (info): Note that A && B || C is not if-then-else. C may run when A is true.
+
+
+In /opt/aethergate/start-network.sh line 58:
+nmcli con up "$CON" >/dev/null 2>&1 && ok "AP up" || { warn "AP failed to start"; exit 1; }
+                                    ^-- SC2015 (info): Note that A && B || C is not if-then-else. C may run when A is true.
+
+
+In /opt/aethergate/start-network.sh line 61:
+systemctl restart aethergate-nftables.service && ok "nftables loaded" || warn "nftables service failed"
+                                                  ^-- SC2015 (info): Note that A && B || C is not if-then-else. C may run when A is true.
+
+
+In /opt/aethergate/start-network.sh line 62:
+systemctl start aethergate.target && ok "aethergate.target started" || warn "target failed"
+                                      ^-- SC2015 (info): Note that A && B || C is not if-then-else. C may run when A is true.
+
+
+In /opt/aethergate/start-network.sh line 67:
+curl -fs -o /dev/null "http://$GW:43819" && ok "AdGuard UI reachable" || warn "AdGuard UI not responding"
+                                         ^-- SC2015 (info): Note that A && B || C is not if-then-else. C may run when A is true.
+
+
+In /opt/aethergate/start-network.sh line 69:
+    && ok "DNS resolving through AdGuard" || warn "AdGuard DNS not resolving (check upstreams)"
+    ^-- SC2015 (info): Note that A && B || C is not if-then-else. C may run when A is true.
+
+
+In /opt/aethergate/start-network.sh line 70:
+nft list table inet aethergate_gateway >/dev/null 2>&1 && ok "gateway rules active" || warn "gateway rules missing"
+                                                           ^-- SC2015 (info): Note that A && B || C is not if-then-else. C may run when A is true.
+
+
+In /opt/aethergate/start-network.sh line 71:
+ping -c1 -W3 1.1.1.1 >/dev/null 2>&1 && ok "internet reachable" || warn "no internet via tether"
+                                     ^-- SC2015 (info): Note that A && B || C is not if-then-else. C may run when A is true.
+
+For more information:
+  https://www.shellcheck.net/wiki/SC2206 -- Quote to prevent word splitting/g...
+  https://www.shellcheck.net/wiki/SC2015 -- Note that A && B || C is not if-t...
+--- /opt/aethergate/stop-network.sh ---
+
+In /opt/aethergate/stop-network.sh line 25:
+    while IFS== read -r k v; do [[ -n "$v" ]] && sysctl -q -w "$k=$v"; done < "$SAVE"
+              ^-- SC1097 (error): Unexpected ==. For assignment, use =. For comparison, use [/[[. Or quote for literal string.
+
+For more information:
+  https://www.shellcheck.net/wiki/SC1097 -- Unexpected ==. For assignment, us...
+--- /opt/aethergate/teardown.sh ---
+--- /opt/aethergate/toggle-offline.sh ---
+
+In /opt/aethergate/toggle-offline.sh line 4:
+if sudo nft get element $SET '{ 0.0.0.0/0 }' >/dev/null 2>&1; then
+                        ^--^ SC2086 (info): Double quote to prevent globbing and word splitting.
+
+Did you mean:
+if sudo nft get element "$SET" '{ 0.0.0.0/0 }' >/dev/null 2>&1; then
+
+
+In /opt/aethergate/toggle-offline.sh line 6:
+    sudo nft flush set $SET
+                       ^--^ SC2086 (info): Double quote to prevent globbing and word splitting.
+
+Did you mean:
+    sudo nft flush set "$SET"
+
+For more information:
+  https://www.shellcheck.net/wiki/SC2086 -- Double quote to prevent globbing ...

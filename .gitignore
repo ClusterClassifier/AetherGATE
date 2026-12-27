@@ -1,0 +1,19 @@
+# Local environment secrets and credentials
+.env
+*.env.local
+
+# AdGuard Home runtime state, query logs & filter caches
+adguard/work/
+*.db
+*.log
+!benchmarks/raw_data/*.log
+
+# Runtime socket and saved sysctl state
+*.sock
+.sysctl-backup
+
+# Python & OS artifacts
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

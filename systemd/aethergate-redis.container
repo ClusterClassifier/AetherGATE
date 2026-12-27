@@ -1,0 +1,18 @@
+[Unit]
+Description=AetherGATE Ephemeral Redis Backend
+PartOf=aethergate.target
+
+[Container]
+ContainerName=aethergate-redis
+Image=docker.io/library/redis:alpine
+Pull=never
+Network=host
+PodmanArgs=--security-opt label=disable
+Volume=/run/aethergate-redis:/run/redis
+Exec=redis-server --port 0 --unixsocket /run/redis/redis.sock --unixsocketperm 777
+
+[Service]
+RuntimeDirectory=aethergate-redis
+RuntimeDirectoryMode=0777
+Restart=on-failure
+RestartSec=5
